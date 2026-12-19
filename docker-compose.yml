@@ -1,0 +1,18 @@
+# From the project root with best_unet.pth present: docker compose up --build
+services:
+  api:
+    build: .
+    ports:
+      - "8001:8000"
+    environment:
+      MODEL_PATH: /app/best_unet.pth
+      DETECTION_THRESHOLD: "${DETECTION_THRESHOLD:-0.5}"
+      MIN_AREA_PX: "${MIN_AREA_PX:-100}"
+      MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-20}"
+    volumes:
+      - type: bind
+        source: ./best_unet.pth
+        target: /app/best_unet.pth
+        read_only: true
+        bind:
+          create_host_path: false

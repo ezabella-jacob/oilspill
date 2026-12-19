@@ -6,11 +6,12 @@ from torch.utils.data import Dataset
 
 
 class OilSpillDataset(Dataset):
-    def __init__(self, image_dir, mask_dir, patch_size=256, augment=False):
+    def __init__(self, image_dir, mask_dir, patch_size=256, augment=False, deterministic=False):
         self.image_dir = image_dir
         self.mask_dir = mask_dir
         self.patch_size = patch_size
-        self.augment = augment
+        self.deterministic = deterministic
+        self.augment = augment and not deterministic
         self.filenames = sorted(
             f for f in os.listdir(image_dir)
             if f.lower().endswith(('.png', '.jpg', '.jpeg', '.tif', '.tiff'))
@@ -29,6 +30,8 @@ class OilSpillDataset(Dataset):
         if not os.path.exists(mask_path):
             stem = os.path.splitext(fname)[0]
             candidates = [f for f in os.listdir(self.mask_dir) if f.startswith(stem)]
+            if self.deterministic:
+                candidates = sorted(f for f in candidates if os.path.splitext(f)[0] == stem)
             if not candidates:
                 raise FileNotFoundError(f"No matching mask found for {fname}")
             mask_path = os.path.join(self.mask_dir, candidates[0])
@@ -39,8 +42,11 @@ class OilSpillDataset(Dataset):
 
         H, W = image.shape
         ph = pw = min(self.patch_size, H, W)
-        top = np.random.randint(0, H - ph + 1) if H > ph else 0
-        left = np.random.randint(0, W - pw + 1) if W > pw else 0
+        if self.deterministic:
+            top, left = (H - ph) // 2, (W - pw) // 2
+        else:
+            top = np.random.randint(0, H - ph + 1) if H > ph else 0
+            left = np.random.randint(0, W - pw + 1) if W > pw else 0
         image = image[top:top+ph, left:left+pw]
         mask = mask[top:top+ph, left:left+pw]
 

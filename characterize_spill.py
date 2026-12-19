@@ -1,14 +1,6 @@
 import numpy as np
 import cv2
-import torch
-import segmentation_models_pytorch as smp
-from dataset import OilSpillDataset
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-model = smp.Unet(encoder_name="resnet18", encoder_weights=None, in_channels=1, classes=1).to(device)
-model.load_state_dict(torch.load("best_unet.pth", map_location=device))
-model.eval()
 
 
 def characterize_spill(mask_binary, pixel_size_m=None):
@@ -60,6 +52,15 @@ def characterize_spill(mask_binary, pixel_size_m=None):
 
 
 if __name__ == "__main__":
+    import torch
+    import segmentation_models_pytorch as smp
+    from dataset import OilSpillDataset
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    model = smp.Unet(encoder_name="resnet18", encoder_weights=None, in_channels=1, classes=1).to(device)
+    model.load_state_dict(torch.load("best_unet.pth", map_location=device))
+    model.eval()
     test_ds = OilSpillDataset(
         r"C:\Users\ezabe\Downloads\dataset\test\sentinel\image",
         r"C:\Users\ezabe\Downloads\dataset\test\sentinel\label",

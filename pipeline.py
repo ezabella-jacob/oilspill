@@ -10,6 +10,17 @@ from ais_correlation import generate_fake_ais_data, find_candidate_vessels
 from rank_vessels import score_vessels
 
 
+DEMO_INPUTS = {
+    "geotransform": (-94.99, 0.0001, 0, 29.69, 0, -0.0001),
+    "pixel_size_m": 10.0,
+    "wind_speed_ms": 6.0, "wind_dir_deg": 180,
+    "current_speed_ms": 0.3, "current_dir_deg": 90,
+    "hours_since_release": 12,
+    "event_time": pd.Timestamp("2019-05-10 12:22:54"),
+    "ais_options": {"n_vessels": 5, "seed": 0},
+}
+
+
 def pixel_to_latlon(pixel_x, pixel_y, geotransform):
     """
     Standard GDAL-style affine geotransform:
@@ -24,29 +35,50 @@ def pixel_to_latlon(pixel_x, pixel_y, geotransform):
     return lat, lon
 
 
-def run_pipeline(image_tensor, event_time, geotransform,
-                  wind_speed_ms, wind_dir_deg, current_speed_ms, current_dir_deg,
-                  hours_since_release, device):
+def load_model(path, device):
     model = smp.Unet(encoder_name="resnet18", encoder_weights=None, in_channels=1, classes=1).to(device)
-    model.load_state_dict(torch.load("best_unet.pth", map_location=device))
-    model.eval()
+    model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    return model.eval()
 
-    # --- Stage 1: detect ---
-    with torch.no_grad():
-        pred = torch.sigmoid(model(image_tensor.unsqueeze(0).to(device)))[0, 0].cpu().numpy()
-    mask_binary = (pred > 0.5).astype(np.uint8)
+
+@torch.inference_mode()
+def predict_mask(model, array, threshold=0.5, device="cpu"):
+    """Predict a grayscale scene with an eval-mode model, preserving pixel coordinates."""
+    image = np.asarray(array, dtype=np.float32)
+    if image.ndim != 2 or not image.size:
+        raise ValueError("Expected a nonempty grayscale image")
+    h, w = image.shape
+    total = np.zeros_like(image)
+    hits = np.zeros(image.shape, np.uint8)
+    tile, stride = 256, 224
+    for y in range(0, max(1, h - 32), stride):
+        for x in range(0, max(1, w - 32), stride):
+            patch = image[y:y + tile, x:x + tile]
+            ph, pw = patch.shape
+            patch = (patch - patch.mean()) / (patch.std() + 1e-6)
+            padded = np.pad(patch, ((0, tile - ph), (0, tile - pw)), mode="edge")
+            tensor = torch.from_numpy(padded)[None, None].to(device)
+            prob = model(tensor).sigmoid()[0, 0, :ph, :pw].cpu().numpy()
+            total[y:y + ph, x:x + pw] += prob
+            hits[y:y + ph, x:x + pw] += 1
+    total /= hits
+    return (total >= threshold).astype(np.uint8)
+
+
+def run_pipeline(mask_binary, event_time, geotransform,
+                 wind_speed_ms, wind_dir_deg, current_speed_ms, current_dir_deg,
+                 hours_since_release, pixel_size_m, ais_options, min_area=100):
+    if np.count_nonzero(mask_binary) <= min_area:
+        return None
 
     # --- Stage 2: characterize (pixel space) ---
-    stats = characterize_spill(mask_binary, pixel_size_m=10.0)
+    stats = characterize_spill(mask_binary, pixel_size_m=pixel_size_m)
     if not stats["found"]:
-        print("No spill detected.")
         return
 
     # --- Bridge: pixel centroid -> real-world lat/lon (FAKE geotransform for now) ---
     cx_px, cy_px = stats["centroid_px"]
     origin_lat, origin_lon = pixel_to_latlon(cx_px, cy_px, geotransform)
-    print(f"Detected spill centroid: pixel ({cx_px:.1f}, {cy_px:.1f}) -> lat/lon ({origin_lat:.5f}, {origin_lon:.5f})")
-    print(f"Estimated area: {stats['area_km2']:.3f} km2\n")
 
     # --- Stage 3: drift / backtrack ---
     drift_result = backtrack_origin(
@@ -54,25 +86,15 @@ def run_pipeline(image_tensor, event_time, geotransform,
         current_speed_ms, current_dir_deg, hours_since_release,
     )
     est_origin_lat, est_origin_lon = drift_result["estimated_origin"]
-    print(f"Estimated release origin (backtracked): ({est_origin_lat:.5f}, {est_origin_lon:.5f})")
-    print(f"Drift direction: {drift_result['drift_direction_deg']:.1f} deg, "
-          f"distance traveled: {drift_result['total_distance_traveled_km']:.2f} km\n")
 
     # --- Stage 4: AIS correlation (fake data for now - swap for real CSV later) ---
-    fake_ais = generate_fake_ais_data(est_origin_lat, est_origin_lon, event_time)
+    fake_ais = generate_fake_ais_data(est_origin_lat, est_origin_lon, event_time, **ais_options)
     candidates = find_candidate_vessels(fake_ais, est_origin_lat, est_origin_lon, event_time)
     if candidates.empty:
-        print("No candidate vessels found in range.")
         return
 
     # --- Stage 5: rank ---
     ranked = score_vessels(candidates, estimated_drift_dir_deg=drift_result["drift_direction_deg"])
-
-    print("Ranked candidate vessels:\n")
-    for i, row in ranked.iterrows():
-        print(f"{i+1}. {row['VesselName']} (MMSI {row['MMSI']}) - score {row['total_score']}")
-        print(f"   {row['explanation']}")
-        print()
 
     return {
         "spill_detected": True,
@@ -96,17 +118,7 @@ if __name__ == "__main__":
     )
     img, _ = test_ds[0]  # the S-shaped slick sample from earlier - our best case
 
-    # FAKE geotransform - pretends this 256x256 patch sits near Galveston Bay,
-    # TX, with ~10m pixels (roughly Sentinel-1 GRD resolution). Replace with a
-    # real geotransform once using an actual downloaded Sentinel-1 scene.
-    fake_geotransform = (-94.99, 0.0001, 0, 29.69, 0, -0.0001)
-
-    run_pipeline(
-        image_tensor=img,
-        event_time=pd.Timestamp("2019-05-10 12:22:54"),
-        geotransform=fake_geotransform,
-        wind_speed_ms=6.0, wind_dir_deg=180,
-        current_speed_ms=0.3, current_dir_deg=90,
-        hours_since_release=12,
-        device=device,
-    )
+    import logging
+    logging.basicConfig(level=logging.INFO)
+    mask = predict_mask(load_model("best_unet.pth", device), img[0].numpy(), device=device)
+    logging.info("%s", run_pipeline(mask, **DEMO_INPUTS))

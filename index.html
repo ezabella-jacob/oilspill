@@ -22,20 +22,28 @@
   <p>Upload a SAR image to detect a potential oil spill and rank candidate vessels.</p>
 
   <div class="upload-box">
-    <input type="file" id="fileInput" accept="image/*">
+    <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.tif,.tiff">
     <br><br>
     <button id="analyzeBtn" onclick="analyze()">Analyze Image</button>
   </div>
 
+  <div class="warning" role="alert" id="notice" hidden style="font-size:1rem;font-weight:bold"></div>
+  <p id="timing" aria-live="polite"></p>
   <div id="output"></div>
 
 <script>
-const API_URL = "https://oilspill-z4e4.onrender.com";
+const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
+  ? "http://127.0.0.1:8000" : "https://oilspill-z4e4.onrender.com";
 
 async function analyze() {
   const fileInput = document.getElementById('fileInput');
   const btn = document.getElementById('analyzeBtn');
   const output = document.getElementById('output');
+
+  const notice = document.getElementById("notice");
+  const timing = document.getElementById("timing");
+  notice.hidden = true;
+  timing.textContent = "";
 
   if (!fileInput.files.length) {
     output.innerHTML = '<p style="color:#f87171">Please choose an image first.</p>';
@@ -50,8 +58,21 @@ async function analyze() {
   formData.append("file", fileInput.files[0]);
 
   try {
-    const res = await fetch(API_URL, { method: "POST", body: formData });
-    const data = await res.json();
+    const start = performance.now();
+    const res = await fetch(API_URL + "/analyze", { method: "POST", body: formData });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = typeof data?.detail === "string" ? data.detail : res.statusText;
+      throw new Error(`HTTP ${res.status} ${detail}`);
+    }
+    if (typeof data?.spill_detected !== "boolean") throw new Error("Invalid API response");
+    if (Object.values(data.simulated_inputs || {}).some(value => value === true)) {
+      notice.textContent = "Simulated inputs — " + (data.disclaimer || "Illustrative results only.");
+      notice.hidden = false;
+    }
+    timing.textContent = Number.isFinite(data.processing_seconds)
+      ? `Processing time ${data.processing_seconds.toFixed(3)} s`
+      : `Round trip ${((performance.now() - start) / 1000).toFixed(3)} s`;
 
     if (!data.spill_detected) {
       output.innerHTML = '<div class="result"><p>No spill detected in this image.</p></div>';
@@ -75,11 +96,11 @@ async function analyze() {
         <div class="stat"><span>Drift direction</span><span>${data.drift_direction_deg.toFixed(1)}°</span></div>
         <h3 style="margin-top:20px">Ranked Candidate Vessels</h3>
         ${vesselsHtml}
-        <div class="warning">⚠️ Demo mode: location and vessel data use placeholder values, not yet connected to real satellite geolocation or live AIS feeds.</div>
       </div>
     `;
   } catch (err) {
-    output.innerHTML = `<p style="color:#f87171">Error: ${err.message}. Is the backend server running?</p>`;
+    output.textContent = err.message;
+    output.setAttribute("role", "alert");
   } finally {
     btn.disabled = false;
     btn.textContent = "Analyze Image";

@@ -39,9 +39,13 @@ def find_candidate_vessels(ais_df, origin_lat, origin_lon, event_time,
     if nearby.empty:
         return pd.DataFrame()
 
-    nearby["distance_km"] = nearby.apply(
-        lambda r: haversine_km(origin_lat, origin_lon, r["LAT"], r["LON"]), axis=1
-    )
+    lat = nearby["LAT"].to_numpy(dtype=float)
+    lon = nearby["LON"].to_numpy(dtype=float)
+    dphi = np.radians(lat - origin_lat)
+    dlambda = np.radians(lon - origin_lon)
+    a = (np.sin(dphi / 2) ** 2 + np.cos(np.radians(origin_lat))
+         * np.cos(np.radians(lat)) * np.sin(dlambda / 2) ** 2)
+    nearby["distance_km"] = 2 * 6371.0 * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
     nearby = nearby[nearby["distance_km"] <= search_radius_km]
 
     if nearby.empty:
