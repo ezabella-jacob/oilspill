@@ -1,111 +1,410 @@
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
+﻿<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Marine Oil-Spill Intelligence System</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; background: #0b1220; color: #e6edf3; }
-  h1 { font-size: 1.4rem; }
-  .upload-box { border: 2px dashed #444; padding: 30px; text-align: center; border-radius: 10px; margin: 20px 0; }
-  button { background: #2563eb; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 1rem; }
-  button:disabled { background: #555; cursor: not-allowed; }
-  .result { margin-top: 25px; padding: 20px; background: #161d2e; border-radius: 10px; }
-  .stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #222; }
-  .vessel { padding: 12px; margin: 8px 0; background: #10192c; border-radius: 8px; border-left: 4px solid #2563eb; }
-  .vessel-score { font-weight: bold; color: #60a5fa; }
-  .explanation { color: #9ca3af; font-size: 0.9rem; margin-top: 4px; }
-  .warning { background: #3a2a10; color: #fbbf24; padding: 10px; border-radius: 6px; font-size: 0.85rem; margin-top: 15px; }
-</style>
-</head>
+:root{
+ --mint:#01EFAC;--teal:#01CBAE;--blue:#2082A6;--violet:#524094;--purple:#562A83;
+ --night:#0B0F24;--white:#f7fbff;--soft:#ced8ee;--pink:#ffabb5;--lavender:#deceff;
+ --glass:#0b1028ad;--line:#91efe536;--glow:#01cbae18;--clear:transparent;
+ --accent:linear-gradient(105deg,var(--mint),var(--blue));color-scheme:dark
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--night);color:var(--white);font:16px/1.6 Inter,sans-serif}
+body:before,body:after{content:"";position:fixed;inset:-20%;pointer-events:none;z-index:-1}
+body:before{
+ background:radial-gradient(ellipse 35% 16% at 22% 35%,var(--teal),var(--clear)),
+ radial-gradient(ellipse 30% 13% at 49% 40%,var(--blue),var(--clear)),
+ radial-gradient(ellipse 30% 24% at 78% 45%,var(--purple),var(--clear)),
+ radial-gradient(ellipse 24% 15% at 62% 68%,var(--violet),var(--clear));
+ filter:blur(52px);opacity:.5;animation:sky 24s ease-in-out infinite alternate
+}
+body:after{background-image:radial-gradient(var(--soft) .7px,var(--clear) 1px),radial-gradient(var(--white) .6px,var(--clear) 1px);background-size:157px 109px,89px 167px;opacity:.32}
+@keyframes sky{from{transform:rotate(-16deg) translateY(-6%)}to{transform:rotate(9deg) translateX(8%)}}
+header,main,aside{width:min(1120px,92%);margin:auto}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:24px 0}
+b,h1,h2,h3,strong{font-family:"Space Grotesk",sans-serif;font-weight:500}
+b{font-size:18px}
+button,select,input{font:inherit;cursor:pointer;accent-color:var(--mint)}
+button,select,#health,nav,em{border:1px solid var(--line);background:var(--glass);color:var(--white);border-radius:50px;padding:9px 15px}
+button:hover,.drag{border-color:var(--mint)!important}
+:focus-visible{outline:3px solid var(--mint);outline-offset:4px}
+nav{gap:0;padding:4px;font-size:14px}
+nav button{background:var(--clear);border-color:var(--clear)}
+[aria-pressed=true],em{background:var(--violet)}
+#health,aside,small,em{font-size:13px}
+em{padding:4px 9px;color:var(--lavender);font-style:normal}
+#health:before{content:"● ";font-size:12px}
+#health.bad,#error,.bad{color:var(--pink)}
+#health.on,.on,.label,i{color:var(--mint)}
+aside{background:var(--glass);color:var(--soft);padding:12px 18px;border-left:3px solid var(--lavender);border-radius:6px 14px 14px 6px;text-align:center}
+main{padding:clamp(38px,6vw,86px) 0 100px}
+.intro{text-align:center;margin-bottom:32px}
+.label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.22em}
+h1{font-size:clamp(42px,6vw,78px);line-height:1.07;letter-spacing:-.055em;margin:14px 0}
+h1 span{background:var(--accent);background-clip:text;color:var(--clear)}
+h2{font-size:26px;margin:0 0 14px}
+h3,p{margin:6px 0}
+p,small,#steps{color:var(--soft)}
+.glass{border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(22px);box-shadow:0 0 32px var(--glow);border-radius:26px;padding:clamp(16px,3vw,32px)}
+.narrow{max-width:820px;margin:auto}
+#drop{border:1px dashed var(--line);background:var(--glow);border-radius:18px;width:100%;min-height:205px;display:grid;place-items:center;align-content:center;gap:8px;overflow-wrap:anywhere}
+strong{font-size:21px;display:block}
+#preview{max-width:100%;max-height:225px;border-radius:12px}
+#run{background:var(--accent);color:var(--night);width:100%;margin-top:18px;border:0;font-weight:600;font-size:18px;padding:14px}
+#steps{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;text-align:center;margin-top:24px;font-size:clamp(10px,2vw,14px)}
+#steps span{border-top:2px solid var(--line);padding-top:10px;transition:.4s}
+#steps .on,#steps .bad{border-color:currentColor}
+.grid,.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;margin-top:24px}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.tiles .glass{padding:18px}
+.space{margin-top:24px}
+i{display:inline-block;transition:transform .8s;font-style:normal}
+#scene{position:relative;margin:16px auto}
+#original{display:block;width:100%;image-orientation:none}
+#overlay{position:absolute;inset:0;background:var(--mint);mask-size:100% 100%;mask-mode:luminance}
+#map{height:350px;border-radius:16px;background:var(--night);isolation:isolate}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.76) saturate(.6)}
+.tip{color:var(--mint);font-size:24px;line-height:24px;text-align:center}
+.timeline{border-left:1px solid var(--line);padding-left:25px;margin-left:8px}
+.timeline h3{position:relative;margin-top:22px}
+.timeline h3:before{content:"";position:absolute;left:-31px;top:10px;width:11px;height:11px;border-radius:50%;background:var(--mint);box-shadow:0 0 18px var(--teal)}
+.track{height:9px;background:var(--line);border-radius:10px;margin:6px 0 16px}
+.fill{height:100%;background:var(--accent);border-radius:inherit;transform-origin:left;animation:grow .9s ease-out}
+.base{background:linear-gradient(90deg,var(--violet),var(--lavender))}
+@keyframes grow{from{transform:scaleX(0)}}
+@media(max-width:960px){nav{order:3;margin:auto}header{justify-content:center}}
+@media(max-width:600px){
+ b{font-size:15px}nav button{padding:9px 7px;font-size:12px}
+ .tiles{grid-template-columns:1fr 1fr}
+ .tiles .glass{padding:12px;overflow-wrap:anywhere}
+ .tiles strong{font-size:17px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style></head>
 <body>
-  <h1>🛢️ Marine Oil-Spill Intelligence System</h1>
-  <p>Upload a SAR image to detect a potential oil spill and rank candidate vessels.</p>
-
-  <div class="upload-box">
-    <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.tif,.tiff">
-    <br><br>
-    <button id="analyzeBtn" onclick="analyze()">Analyze Image</button>
+<header>
+ <b><i>◉ ≋</i> Marine Oil-Spill Intelligence</b>
+ <nav aria-label="Demo sections">
+  <button aria-controls="analysis" aria-pressed="true">Analyze</button>
+  <button aria-controls="method" aria-pressed="false">How it works</button>
+  <button aria-controls="model" aria-pressed="false">Model results</button>
+ </nav>
+ <span id="health" role="status">Checking API…</span>
+</header>
+<aside>Location, AIS vessels, wind and currents are simulated for this demo. Rankings illustrate the method and do not establish responsibility.</aside>
+<main>
+<section id="analysis">
+ <div class="intro">
+  <div class="label">Satellite radar analysis</div>
+  <h1>Trace a <span>spill</span></h1>
+  <p>Upload a SAR image to detect possible oil slicks and explore their drift.</p>
+ </div>
+ <div class="glass narrow">
+  <input type="file" id="file" accept="image/png,image/jpeg" hidden>
+  <button id="drop">
+   <svg id="icon" width="52" height="52" viewBox="0 0 52 52" fill="none" stroke="var(--mint)" stroke-width="1.6" aria-hidden="true">
+    <circle cx="26" cy="26" r="25" opacity=".35"/><path d="M26 33V14M17 23L26 14L35 23M14 31V37H38V31"/>
+   </svg>
+   <img id="preview" alt="Selected SAR scene" hidden>
+   <strong id="filename">Drop your image here</strong>
+   <small>Click to browse · PNG or JPG</small>
+  </button>
+  <button id="run">Analyze ↗</button>
+  <div id="error" role="alert"></div>
+  <div id="steps"><span>Detect</span><span>Characterize</span><span>Drift</span><span>AIS match</span><span>Rank</span></div>
+ </div>
+ <section id="results" class="space" hidden>
+  <h2 id="outcome" role="status"></h2>
+  <div class="tiles" id="summary"></div>
+  <div class="grid">
+   <article class="glass" id="imagePanel">
+    <div class="row"><h2>Spill mask</h2><button id="compare">After</button></div>
+    <div id="scene"><img id="original" alt="Uploaded scene"><div id="overlay"></div></div>
+    <label class="row">Mask opacity <input id="opacity" type="range" value="65"></label>
+   </article>
+   <article class="glass" id="mapPanel">
+    <h2>Drift path</h2><div id="map" aria-label="Estimated origin and detected location"></div>
+    <p>Estimated release origin → Detected location</p>
+   </article>
   </div>
-
-  <div class="warning" role="alert" id="notice" hidden style="font-size:1rem;font-weight:bold"></div>
-  <p id="timing" aria-live="polite"></p>
-  <div id="output"></div>
-
+  <section id="vessels" class="space">
+   <div class="row"><h2>Ranked vessels</h2>
+    <select id="sort" aria-label="Sort vessels"><option value="score">By score</option><option value="distance">By distance</option></select>
+   </div>
+   <div id="cards" class="grid"></div>
+  </section>
+ </section>
+</section>
+<section id="method" class="narrow" hidden>
+ <h1>How it <span>works</span></h1>
+ <div class="glass space"><div class="timeline">
+  <h3>Detect</h3><p>U-Net segments the radar image into spill and background pixels. The pipeline stitches predictions into a single mask.</p>
+  <h3>Characterize</h3><p>Contours outline the detected region. The pipeline estimates area and converts the centroid to a location using a simulated geographic reference.</p>
+  <h3>Drift <em>simulated inputs</em></h3><p>The model uses wind, currents and a Coriolis correction to trace the slick back to a possible release point.</p>
+  <h3>AIS match <em>simulated inputs</em></h3><p>The pipeline filters Automatic Identification System (AIS) reports for vessels near the estimated origin within the event window.</p>
+  <h3>Rank <em>simulated inputs</em></h3><p>A weighted score combines proximity, timing and course alignment. It measures how closely each track fits the scenario.</p>
+ </div></div>
+</section>
+<section id="model" class="narrow" hidden>
+ <h1>Model <span>results</span></h1>
+ <p>839 held-out patches · U-Net threshold 0.5</p>
+ <div class="glass grid" id="metrics"></div>
+ <div class="tiles" id="specs"></div>
+ <article class="glass space"><h2>AIS search</h2>
+ <p>At 1M records, search time fell from 8.69 s to 0.43 s (20× faster).</p></article>
+ <article class="glass space"><h2>Known limitations</h2>
+ <p>The false alarm rate was 32% on 34 clean patches. Detection is binary only. Location, vessel tracks and environmental inputs are simulated. Area estimates assume a 10 m pixel.</p></article>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
 const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
   ? "http://127.0.0.1:8001" : "https://oilspill-z4e4.onrender.com";
+const $ = id => document.getElementById(id);
+const tabs = document.querySelectorAll("nav button");
+let map, file, imageURL, busy = false;
 
-async function analyze() {
-  const fileInput = document.getElementById('fileInput');
-  const btn = document.getElementById('analyzeBtn');
-  const output = document.getElementById('output');
+function add(parent, tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  parent.append(node);
+  return node;
+}
 
-  const notice = document.getElementById("notice");
-  const timing = document.getElementById("timing");
-  notice.hidden = true;
-  timing.textContent = "";
+for (const tab of tabs) {
+  tab.onclick = () => {
+    for (const button of tabs) {
+      button.setAttribute("aria-pressed", button === tab);
+      $(button.getAttribute("aria-controls")).hidden = button !== tab;
+    }
+    if (!$("analysis").hidden) map?.invalidateSize();
+  };
+}
 
-  if (!fileInput.files.length) {
-    output.innerHTML = '<p style="color:#f87171">Please choose an image first.</p>';
+async function health() {
+  let online = false;
+  try {
+    const response = await fetch(API_URL + "/health", {signal: AbortSignal.timeout(20000)});
+    online = response.ok && (await response.json()).model_loaded === true;
+  } catch {
+    online = false;
+  }
+  $("health").className = online ? "on" : "bad";
+  $("health").textContent = online ? "API online / model loaded" : "API offline";
+}
+health();
+
+function tile(parent, label, value, note) {
+  const box = add(parent, "article", "", "glass");
+  add(box, "small", label);
+  const result = add(box, "strong", value);
+  if (note) add(box, "small", note);
+  return result;
+}
+
+function bar(parent, label, score, baseline = false) {
+  const row = add(parent, "div", "", "row");
+  add(row, "span", label);
+  add(row, "strong", score.toFixed(3));
+  const track = add(parent, "div", "", "track");
+  add(track, "div", "", baseline ? "fill base" : "fill").style.width = score * 100 + "%";
+}
+
+for (const [name, score, baseline] of [
+  ["IoU", .720, .488], ["Dice", .837, .656], ["Precision", .846], ["Recall", .828]
+]) {
+  const group = add($("metrics"), "article");
+  add(group, "h2", name);
+  bar(group, "U-Net", score);
+  if (baseline) bar(group, "Otsu baseline", baseline, true);
+}
+tile($("specs"), "Parameters", "14.3M");
+tile($("specs"), "Model size", "57 MB");
+tile($("specs"), "Mean CPU forward pass", "115 ms");
+tile($("specs"), "Median /analyze", "120 ms");
+
+function progress(count, failed = false) {
+  [...$("steps").children].forEach((stage, index) => {
+    stage.className = failed ? "bad" : index < count ? "on" : "";
+  });
+}
+
+const drop = $("drop");
+function choose(candidate) {
+  if (busy || !candidate) return;
+  $("results").hidden = true;
+  progress(0);
+  if (imageURL) URL.revokeObjectURL(imageURL);
+  file = null;
+  $("preview").hidden = true;
+  $("icon").style.display = "";
+  $("filename").textContent = "Drop your image here";
+  if (!["image/png", "image/jpeg"].includes(candidate.type)) {
+    $("error").textContent = "Please choose a PNG or JPG image.";
     return;
   }
-
-  btn.disabled = true;
-  btn.textContent = "Analyzing...";
-  output.innerHTML = '<p>Running detection pipeline...</p>';
-
-  const formData = new FormData();
-  formData.append("file", fileInput.files[0]);
-
-  try {
-    const start = performance.now();
-    const res = await fetch(API_URL + "/analyze", { method: "POST", body: formData });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      const detail = typeof data?.detail === "string" ? data.detail : res.statusText;
-      throw new Error(`HTTP ${res.status} ${detail}`);
-    }
-    if (typeof data?.spill_detected !== "boolean") throw new Error("Invalid API response");
-    if (Object.values(data.simulated_inputs || {}).some(value => value === true)) {
-      notice.textContent = "Simulated inputs — " + (data.disclaimer || "Illustrative results only.");
-      notice.hidden = false;
-    }
-    timing.textContent = Number.isFinite(data.processing_seconds)
-      ? `Processing time ${data.processing_seconds.toFixed(3)} s`
-      : `Round trip ${((performance.now() - start) / 1000).toFixed(3)} s`;
-
-    if (!data.spill_detected) {
-      output.innerHTML = '<div class="result"><p>No spill detected in this image.</p></div>';
-      return;
-    }
-
-    let vesselsHtml = data.ranked_vessels.map((v, i) => `
-      <div class="vessel">
-        <div>${i + 1}. ${v.VesselName} (MMSI ${v.MMSI})
-          <span class="vessel-score" style="float:right">score ${v.total_score}</span>
-        </div>
-        <div class="explanation">${v.explanation}</div>
-      </div>
-    `).join("");
-
-    output.innerHTML = `
-      <div class="result">
-        <div class="stat"><span>Estimated spill area</span><span>${data.area_km2.toFixed(3)} km²</span></div>
-        <div class="stat"><span>Detected location</span><span>${data.centroid_latlon[0].toFixed(4)}, ${data.centroid_latlon[1].toFixed(4)}</span></div>
-        <div class="stat"><span>Estimated release origin</span><span>${data.estimated_origin_latlon[0].toFixed(4)}, ${data.estimated_origin_latlon[1].toFixed(4)}</span></div>
-        <div class="stat"><span>Drift direction</span><span>${data.drift_direction_deg.toFixed(1)}°</span></div>
-        <h3 style="margin-top:20px">Ranked Candidate Vessels</h3>
-        ${vesselsHtml}
-      </div>
-    `;
-  } catch (err) {
-    output.textContent = err.message;
-    output.setAttribute("role", "alert");
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Analyze Image";
-  }
+  $("error").textContent = "";
+  file = candidate;
+  imageURL = URL.createObjectURL(file);
+  $("preview").src = imageURL;
+  $("preview").hidden = false;
+  $("icon").style.display = "none";
+  $("filename").textContent = file.name + " · " + (file.size / 1024).toFixed(1) + " KB";
 }
+drop.onclick = () => $("file").click();
+$("file").onchange = event => {
+  choose(event.target.files[0]);
+  event.target.value = "";
+};
+drop.ondragover = event => {
+  event.preventDefault();
+  if (!busy) drop.classList.add("drag");
+};
+drop.ondragleave = () => drop.classList.remove("drag");
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.classList.remove("drag");
+  choose(event.dataTransfer.files[0]);
+};
+
+function compare(after) {
+  $("overlay").hidden = !after;
+  $("compare").textContent = after ? "After · Show before" : "Before · Show after";
+  $("compare").setAttribute("aria-pressed", after);
+  $("opacity").disabled = !after;
+}
+$("compare").onclick = () => compare($("overlay").hidden);
+$("opacity").oninput = () => $("overlay").style.opacity = $("opacity").value / 100;
+
+function driftMap(origin, detected) {
+  if (map) map.remove();
+  if (!window.L) {
+    $("map").textContent = "Map unavailable. Check your connection to cdnjs.";
+    return;
+  }
+  const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  map = L.map("map", {zoomAnimation: animate, fadeAnimation: animate});
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
+  const color = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  L.polyline([origin, detected], {color: color("--mint"), dashArray: "7 7"}).addTo(map);
+  for (const [point, label, hue] of [
+    [origin, "Estimated origin", "--lavender"], [detected, "Detected location", "--mint"]
+  ]) {
+    L.circleMarker(point, {radius: 7, color: color(hue), fillOpacity: 1})
+      .addTo(map).bindTooltip(label, {permanent: true, direction: "top"});
+  }
+  const a = map.project(origin, 10), b = map.project(detected, 10);
+  if (!a.equals(b)) {
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    const icon = L.divIcon({className: "tip", iconSize: [24,24],
+      html: '<div style="transform:rotate(' + angle + 'rad)">➤</div>'});
+    L.marker(map.unproject(a.add(b).divideBy(2), 10), {icon, interactive:false, keyboard:false}).addTo(map);
+  }
+  map.fitBounds([origin, detected], {padding:[65,60], maxZoom:16, animate:false});
+}
+
+function vessels(rows) {
+  const sort = $("sort");
+  sort.hidden = !rows.length || !rows.every(v => Number.isFinite(v.closest_distance_km));
+  sort.value = "score";
+  function draw() {
+    $("cards").replaceChildren();
+    const ranked = rows.map((v, i) => ({v, rank:i+1}));
+    if (sort.value === "distance") {
+      ranked.sort((a,b) => a.v.closest_distance_km - b.v.closest_distance_km);
+    }
+    for (const {v, rank} of ranked) {
+      const card = add($("cards"), "article", "", "glass");
+      add(card, "h3", "#" + rank + " · " + v.VesselName);
+      add(card, "small", "MMSI " + v.MMSI);
+      bar(card, "Score", v.total_score);
+      add(card, "p", v.explanation);
+    }
+  }
+  sort.onchange = draw;
+  draw();
+}
+
+function render(data) {
+  const detected = data.spill_detected;
+  $("results").hidden = false;
+  $("outcome").textContent = detected ? "Spill detected" : "No spill detected";
+  $("mapPanel").hidden = $("vessels").hidden = !detected;
+  $("summary").replaceChildren();
+  tile($("summary"), "Spill detected", detected ? "Yes" : "No");
+  $("imagePanel").hidden = !data.mask_png_base64;
+  if (data.mask_png_base64) {
+    $("original").src = imageURL;
+    $("overlay").style.maskImage = "url(data:image/png;base64," + data.mask_png_base64 + ")";
+    $("opacity").oninput();
+    compare(detected);
+  }
+  if (!detected) return;
+  tile($("summary"), "Estimated area", data.area_km2 + " km²", "assumes 10 m pixel");
+  const direction = tile($("summary"), "Drift direction", data.drift_direction_deg.toFixed(1) + "° ");
+  const arrow = add(direction, "i", "↑");
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    arrow.style.transform = "rotate(" + data.drift_direction_deg + "deg)";
+  }));
+  const coords = pair => pair.map(n => n.toFixed(5)).join(", ");
+  tile($("summary"), "Detected location", coords(data.centroid_latlon));
+  tile($("summary"), "Estimated release origin", coords(data.estimated_origin_latlon));
+  vessels(data.ranked_vessels);
+  driftMap(data.estimated_origin_latlon, data.centroid_latlon);
+}
+
+async function analyze() {
+  const formData = new FormData();
+  formData.append("file", file);
+  let response;
+  try {
+    response = await fetch(API_URL + "/analyze", {method:"POST", body:formData});
+  } catch {
+    throw new Error("Could not reach the API at " + API_URL + ". Check your connection and that the server is running.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const reason = typeof data?.detail === "string" ? data.detail : response.statusText || "Please try again.";
+    throw new Error("Analysis failed (HTTP " + response.status + "). " + reason);
+  }
+  if (typeof data?.spill_detected !== "boolean") throw new Error("The API returned an unreadable analysis.");
+  return data;
+}
+
+$("run").onclick = async () => {
+  if (!file) {
+    $("error").textContent = "Choose a PNG or JPG image first.";
+    return;
+  }
+  busy = drop.disabled = $("run").disabled = true;
+  $("run").textContent = "Analyzing…";
+  $("error").textContent = "";
+  $("results").hidden = true;
+  let count = 1;
+  progress(count);
+  const timer = setInterval(() => progress(count = count % 5 + 1), 500);
+  try {
+    render(await analyze());
+    progress(5);
+  } catch (error) {
+    $("results").hidden = true;
+    progress(0, true);
+    $("error").textContent = error.message;
+  } finally {
+    clearInterval(timer);
+    busy = drop.disabled = $("run").disabled = false;
+    $("run").textContent = "Analyze ↗";
+  }
+};
 </script>
 </body>
 </html>

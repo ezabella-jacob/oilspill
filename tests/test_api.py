@@ -1,3 +1,4 @@
+import base64
 import io
 
 import pytest
@@ -52,6 +53,13 @@ def test_api(client):
         assert data["spill_detected"] is detected
         assert data["disclaimer"] and all(data["simulated_inputs"].values())
         assert data["processing_seconds"] >= 0
+        raw = base64.b64decode(data["mask_png_base64"], validate=True)
+        with Image.open(io.BytesIO(raw)) as mask:
+            assert mask.format == "PNG"
+            assert mask.mode == "1"
+            assert mask.size == size
+            mask.load()
+            assert mask.getextrema() == (255, 255)
         if detected:
             assert {"area_km2", "centroid_latlon", "estimated_origin_latlon",
                     "drift_direction_deg", "distance_traveled_km", "ranked_vessels"} <= data.keys()

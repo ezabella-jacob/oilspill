@@ -1,3 +1,4 @@
+import base64
 import logging
 from threading import Lock
 from time import perf_counter
@@ -127,7 +128,10 @@ def analyze(file: UploadFile = File(...)):
         metrics["inference_seconds_count"] += 1
 
     result = run_pipeline(mask, min_area=state.min_area, **DEMO_INPUTS)
+    buffer = io.BytesIO()
+    Image.fromarray(mask.astype(bool)).save(buffer, format="PNG")
     return {
+        "mask_png_base64": base64.b64encode(buffer.getvalue()).decode("ascii"),
         **(result or {"spill_detected": False}),
         "processing_seconds": perf_counter() - started,
         "simulated_inputs": dict.fromkeys(
